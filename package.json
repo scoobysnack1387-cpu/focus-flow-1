@@ -1,0 +1,675 @@
+import React from "react";
+import { useState, useEffect, useRef } from "react";
+
+// ── Default Tasks ──────────────────────────────────────────────
+const DEFAULT_TASKS = {
+  morning: [
+    { id: "m1", label: "Wake Up", emoji: "☀️", steps: ["Sit up slowly", "Take 3 deep breaths", "Drink a glass of water", "Open your curtains"] },
+    { id: "m2", label: "Brush Teeth", emoji: "🦷", steps: ["Get toothbrush & toothpaste", "Wet brush", "Brush for 2 minutes", "Rinse and smile!"] },
+    { id: "m3", label: "Get Dressed", emoji: "👕", steps: ["Pick out clothes the night before?", "Put on underwear", "Put on top", "Put on bottoms & shoes"] },
+    { id: "m4", label: "Eat Breakfast", emoji: "🥣", steps: ["Choose something simple", "Sit down to eat", "No screens while eating", "Put dish away after"] },
+    { id: "m5", label: "Take Meds", emoji: "💊", steps: ["Check your medication", "Take with water", "Mark it done", "Put bottle back"] },
+  ],
+  afternoon: [
+    { id: "a1", label: "Focus Break", emoji: "🧠", steps: ["Stop what you're doing", "Stand up & stretch", "Look away from screens", "Breathe deeply x5"] },
+    { id: "a2", label: "Eat Lunch", emoji: "🥪", steps: ["Stop working/playing", "Make or grab food", "Sit and eat mindfully", "Tidy up after"] },
+    { id: "a3", label: "Movement", emoji: "🚶", steps: ["Put on shoes", "Go outside or open a window", "Walk or stretch for 10 min", "Return and drink water"] },
+    { id: "a4", label: "Task Time", emoji: "📋", steps: ["Pick ONE task only", "Set a 25-min timer", "Work until timer rings", "Take a 5-min break"] },
+  ],
+  evening: [
+    { id: "e1", label: "Wind Down", emoji: "🌙", steps: ["Dim the lights", "Put phone on Do Not Disturb", "Do something calm", "No new stressful things"] },
+    { id: "e2", label: "Tidy Up", emoji: "🧹", steps: ["Set a 10-min timer", "Pick up 10 things", "Wipe one surface", "Done — good job!"] },
+    { id: "e3", label: "Prep Tomorrow", emoji: "🎒", steps: ["Lay out tomorrow's clothes", "Pack your bag", "Write tomorrow's top 3 tasks", "Charge your phone"] },
+    { id: "e4", label: "Bedtime Routine", emoji: "😴", steps: ["Wash face & brush teeth", "Get into bed", "No screens for 15 min", "Close your eyes & breathe"] },
+  ],
+};
+
+const AFFIRMATIONS = [
+  "You're doing great — one step at a time! 💪",
+  "ADHD is a superpower in disguise ✨",
+  "Progress over perfection, always 🌱",
+  "You showed up today — that counts! 🌟",
+  "Small wins add up to big victories 🏆",
+  "Be kind to yourself today 💛",
+  "Rest is productive too 🌿",
+  "You are more capable than you know 🦋",
+];
+
+const MOODS = [
+  { label: "Amazing", emoji: "🤩", color: "#fbbf24", bg: "rgba(251,191,36,0.15)" },
+  { label: "Good", emoji: "😊", color: "#34d399", bg: "rgba(52,211,153,0.15)" },
+  { label: "Okay", emoji: "😐", color: "#7dd3fc", bg: "rgba(125,211,252,0.15)" },
+  { label: "Tired", emoji: "😴", color: "#a78bfa", bg: "rgba(167,139,250,0.15)" },
+  { label: "Anxious", emoji: "😰", color: "#f97316", bg: "rgba(249,115,22,0.15)" },
+  { label: "Struggling", emoji: "😔", color: "#f87171", bg: "rgba(248,113,113,0.15)" },
+];
+
+const EMOJI_OPTIONS = ["⭐","💡","🏃","📚","🎯","🧘","🍎","💬","🎨","🛒","🐾","🎮","🚿","🧴","📞","🏠","💤","🌿"];
+
+function playBeep(type = "done") {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const patterns = {
+      done: [[440,0,0.1],[550,0.1,0.1],[660,0.2,0.15]],
+      timerEnd: [[800,0,0.1],[800,0.15,0.1],[800,0.3,0.1],[1000,0.5,0.25]],
+      step: [[330,0,0.08]],
+    };
+    (patterns[type]||patterns.done).forEach(([freq,delay,dur])=>{
+      const osc=ctx.createOscillator(), gain=ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.frequency.value=freq; osc.type="sine";
+      gain.gain.setValueAtTime(0.3,ctx.currentTime+delay);
+      gain.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+delay+dur);
+      osc.start(ctx.currentTime+delay); osc.stop(ctx.currentTime+delay+dur+0.05);
+    });
+  } catch(e){}
+}
+
+// ── Pro Lock Overlay ───────────────────────────────────────────
+function ProLock({ onUpgrade }) {
+  return (
+    <div style={{ textAlign:"center", padding:"40px 20px" }}>
+      <div style={{ fontSize:"3.5rem", marginBottom:"12px" }}>🔒</div>
+      <h2 style={{ fontFamily:"'Righteous',cursive", color:"#fbbf24", margin:"0 0 8px", fontSize:"1.4rem" }}>
+        Pro Feature
+      </h2>
+      <p style={{ color:"rgba(255,255,255,0.5)", fontSize:"0.9rem", lineHeight:1.6, marginBottom:"24px", maxWidth:"280px", margin:"0 auto 24px" }}>
+        This feature is part of <strong style={{color:"#fbbf24"}}>FocusFlow Pro</strong>. Unlock it along with Journal, Mood tracking, and Custom Tasks.
+      </p>
+      <div style={{ background:"rgba(251,191,36,0.08)", border:"1px solid rgba(251,191,36,0.25)", borderRadius:"16px", padding:"16px 20px", marginBottom:"20px", maxWidth:"280px", margin:"0 auto 20px" }}>
+        <div style={{ fontSize:"1.6rem", fontWeight:"900", color:"#fbbf24", fontFamily:"'Righteous',cursive" }}>£3.99<span style={{fontSize:"1rem",fontWeight:"600",color:"rgba(255,255,255,0.4)"}}>/month</span></div>
+        <div style={{ marginTop:"10px", display:"flex", flexDirection:"column", gap:"6px" }}>
+          {["📓 Daily Journal","💭 Mood Check-In & History","➕ Custom Tasks"].map(f=>(
+            <div key={f} style={{ fontSize:"0.82rem", color:"rgba(255,255,255,0.6)", display:"flex", alignItems:"center", gap:"6px" }}>
+              <span style={{color:"#34d399"}}>✓</span> {f}
+            </div>
+          ))}
+        </div>
+      </div>
+      <button onClick={onUpgrade} style={{ background:"linear-gradient(135deg,#f59e0b,#d97706)", border:"none", borderRadius:"14px", padding:"14px 32px", color:"#fff", fontWeight:"900", fontSize:"1rem", cursor:"pointer", fontFamily:"'Nunito',sans-serif", boxShadow:"0 4px 20px rgba(245,158,11,0.4)", width:"100%", maxWidth:"280px" }}>
+        ✨ Upgrade to Pro
+      </button>
+    </div>
+  );
+}
+
+// ── Auth Modal ─────────────────────────────────────────────────
+function AuthModal({ mode, onClose, onAuth }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+
+  const S = {
+    input: { width:"100%", padding:"12px 14px", borderRadius:"12px", background:"rgba(255,255,255,0.08)", border:"1px solid rgba(255,255,255,0.15)", color:"#fff", fontSize:"0.95rem", fontFamily:"'Nunito',sans-serif", outline:"none", boxSizing:"border-box", marginBottom:"10px" },
+  };
+
+  const handle = () => {
+    if (!email.includes("@")) { setError("Please enter a valid email."); return; }
+    if (password.length < 6) { setError("Password must be at least 6 characters."); return; }
+    if (mode === "signup" && !name.trim()) { setError("Please enter your name."); return; }
+    onAuth({ email, name: name || email.split("@")[0], isPro: false });
+  };
+
+  return (
+    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.85)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:900, padding:"20px" }}>
+      <div style={{ background:"linear-gradient(135deg,#1e293b,#0f172a)", border:"1px solid rgba(125,211,252,0.3)", borderRadius:"24px", padding:"28px 24px", width:"100%", maxWidth:"380px", boxShadow:"0 0 60px rgba(125,211,252,0.1)" }}>
+        <h2 style={{ fontFamily:"'Righteous',cursive", color:"#7dd3fc", margin:"0 0 4px", fontSize:"1.4rem" }}>
+          {mode === "login" ? "Welcome back 👋" : "Create Account 🧩"}
+        </h2>
+        <p style={{ color:"rgba(255,255,255,0.4)", fontSize:"0.82rem", marginBottom:"20px" }}>
+          {mode === "login" ? "Sign in to your FocusFlow account" : "Start your free FocusFlow account"}
+        </p>
+        {mode === "signup" && (
+          <input type="text" placeholder="Your name" value={name} onChange={e=>setName(e.target.value)} style={S.input} />
+        )}
+        <input type="email" placeholder="Email address" value={email} onChange={e=>setEmail(e.target.value)} style={S.input} />
+        <input type="password" placeholder="Password (min 6 chars)" value={password} onChange={e=>setPassword(e.target.value)} style={S.input} />
+        {error && <div style={{ color:"#f87171", fontSize:"0.82rem", marginBottom:"10px" }}>⚠️ {error}</div>}
+        <button onClick={handle} style={{ width:"100%", padding:"13px", borderRadius:"12px", border:"none", background:"linear-gradient(135deg,#6366f1,#8b5cf6)", color:"#fff", fontWeight:"800", fontSize:"1rem", cursor:"pointer", fontFamily:"'Nunito',sans-serif", marginBottom:"10px" }}>
+          {mode === "login" ? "Sign In" : "Create Free Account"}
+        </button>
+        <button onClick={onClose} style={{ width:"100%", padding:"10px", background:"transparent", border:"1px solid rgba(255,255,255,0.1)", borderRadius:"10px", color:"rgba(255,255,255,0.4)", fontSize:"0.85rem", cursor:"pointer", fontFamily:"'Nunito',sans-serif" }}>
+          Cancel
+        </button>
+        <p style={{ textAlign:"center", fontSize:"0.78rem", color:"rgba(255,255,255,0.3)", marginTop:"14px", marginBottom:0 }}>
+          {mode === "login"
+            ? "This is a demo — any email/password works"
+            : "Free forever. Upgrade anytime for Pro features."}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// ── Upgrade Modal ──────────────────────────────────────────────
+function UpgradeModal({ onClose, onUpgrade }) {
+  const [loading, setLoading] = useState(false);
+  const [done, setDone] = useState(false);
+
+  const handle = () => {
+    setLoading(true);
+    setTimeout(() => { setDone(true); setLoading(false); setTimeout(onUpgrade, 1200); }, 1800);
+  };
+
+  return (
+    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.88)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:900, padding:"20px" }}>
+      <div style={{ background:"linear-gradient(135deg,#1c1a00,#2d2200)", border:"1px solid rgba(251,191,36,0.4)", borderRadius:"24px", padding:"28px 24px", width:"100%", maxWidth:"380px", boxShadow:"0 0 60px rgba(251,191,36,0.15)" }}>
+        <div style={{ textAlign:"center", marginBottom:"20px" }}>
+          <div style={{ fontSize:"2.5rem", marginBottom:"8px" }}>✨</div>
+          <h2 style={{ fontFamily:"'Righteous',cursive", color:"#fbbf24", margin:"0 0 6px", fontSize:"1.4rem" }}>Upgrade to Pro</h2>
+          <p style={{ color:"rgba(255,255,255,0.45)", fontSize:"0.82rem", margin:0 }}>Unlock everything. Cancel anytime.</p>
+        </div>
+
+        <div style={{ background:"rgba(251,191,36,0.06)", border:"1px solid rgba(251,191,36,0.2)", borderRadius:"14px", padding:"16px", marginBottom:"20px" }}>
+          <div style={{ fontSize:"2rem", fontWeight:"900", color:"#fbbf24", fontFamily:"'Righteous',cursive", textAlign:"center", marginBottom:"12px" }}>
+            £3.99<span style={{fontSize:"1rem",color:"rgba(255,255,255,0.4)",fontWeight:"400"}}>/month</span>
+          </div>
+          {["📓 Daily Journal — reflect on your day","💭 Mood Check-In & History — track patterns","➕ Custom Tasks — build your own routines","🔓 All future Pro features included"].map(f=>(
+            <div key={f} style={{ display:"flex", gap:"8px", alignItems:"flex-start", marginBottom:"8px" }}>
+              <span style={{ color:"#34d399", fontWeight:"700", flexShrink:0 }}>✓</span>
+              <span style={{ color:"rgba(255,255,255,0.65)", fontSize:"0.85rem" }}>{f}</span>
+            </div>
+          ))}
+        </div>
+
+        <div style={{ background:"rgba(255,255,255,0.04)", border:"1px solid rgba(255,255,255,0.08)", borderRadius:"12px", padding:"12px 14px", marginBottom:"16px" }}>
+          <div style={{ fontSize:"0.75rem", color:"rgba(255,255,255,0.35)", marginBottom:"8px", fontWeight:"700" }}>💳 PAYMENT (demo — no real charge)</div>
+          <input readOnly value="4242 4242 4242 4242" style={{ width:"100%", padding:"10px 12px", borderRadius:"9px", background:"rgba(255,255,255,0.06)", border:"1px solid rgba(255,255,255,0.1)", color:"rgba(255,255,255,0.5)", fontSize:"0.9rem", fontFamily:"'Nunito',sans-serif", outline:"none", boxSizing:"border-box", marginBottom:"6px", cursor:"not-allowed" }} />
+          <div style={{ display:"flex", gap:"8px" }}>
+            <input readOnly value="12/27" style={{ flex:1, padding:"10px 12px", borderRadius:"9px", background:"rgba(255,255,255,0.06)", border:"1px solid rgba(255,255,255,0.1)", color:"rgba(255,255,255,0.5)", fontSize:"0.9rem", fontFamily:"'Nunito',sans-serif", outline:"none", cursor:"not-allowed" }} />
+            <input readOnly value="123" style={{ flex:1, padding:"10px 12px", borderRadius:"9px", background:"rgba(255,255,255,0.06)", border:"1px solid rgba(255,255,255,0.1)", color:"rgba(255,255,255,0.5)", fontSize:"0.9rem", fontFamily:"'Nunito',sans-serif", outline:"none", cursor:"not-allowed" }} />
+          </div>
+          <div style={{ fontSize:"0.72rem", color:"rgba(255,255,255,0.25)", marginTop:"6px", textAlign:"center" }}>In production this will be replaced by Stripe Checkout</div>
+        </div>
+
+        <button onClick={handle} disabled={loading||done} style={{ width:"100%", padding:"14px", borderRadius:"12px", border:"none", background: done ? "linear-gradient(135deg,#22c55e,#16a34a)" : "linear-gradient(135deg,#f59e0b,#d97706)", color:"#fff", fontWeight:"900", fontSize:"1rem", cursor:loading||done?"default":"pointer", fontFamily:"'Nunito',sans-serif", boxShadow:"0 4px 20px rgba(245,158,11,0.35)", marginBottom:"10px", transition:"background 0.3s" }}>
+          {done ? "✅ Pro Activated!" : loading ? "Processing…" : "Pay £3.99/month"}
+        </button>
+        {!done && (
+          <button onClick={onClose} style={{ width:"100%", padding:"10px", background:"transparent", border:"1px solid rgba(255,255,255,0.1)", borderRadius:"10px", color:"rgba(255,255,255,0.4)", fontSize:"0.85rem", cursor:"pointer", fontFamily:"'Nunito',sans-serif" }}>
+            Maybe later
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Main App ───────────────────────────────────────────────────
+export default function ADHDHelper() {
+  const [page, setPage] = useState("tasks");
+  const [activeTab, setActiveTab] = useState("morning");
+  const [activeTask, setActiveTask] = useState(null);
+  const [stepIndex, setStepIndex] = useState(0);
+  const [completed, setCompleted] = useState({});
+  const [timerActive, setTimerActive] = useState(false);
+  const [timerSeconds, setTimerSeconds] = useState(300);
+  const [timerInput, setTimerInput] = useState(5);
+  const [soundOn, setSoundOn] = useState(true);
+  const [affirmation] = useState(()=>AFFIRMATIONS[Math.floor(Math.random()*AFFIRMATIONS.length)]);
+  const [celebrate, setCelebrate] = useState(false);
+  const [timerDone, setTimerDone] = useState(false);
+
+  // Auth
+  const [user, setUser] = useState(null); // null = logged out
+  const [authModal, setAuthModal] = useState(null); // "login" | "signup" | null
+  const [upgradeModal, setUpgradeModal] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
+
+  // Mood
+  const [todayMood, setTodayMood] = useState(null);
+  const [moodHistory, setMoodHistory] = useState([]);
+  const [moodNote, setMoodNote] = useState("");
+  const [moodSaved, setMoodSaved] = useState(false);
+
+  // Journal
+  const [journalEntries, setJournalEntries] = useState([]);
+  const [journalText, setJournalText] = useState("");
+  const [journalTitle, setJournalTitle] = useState("");
+
+  // Custom tasks
+  const [customTasks, setCustomTasks] = useState({morning:[],afternoon:[],evening:[]});
+  const [showAddTask, setShowAddTask] = useState(false);
+  const [newTaskLabel, setNewTaskLabel] = useState("");
+  const [newTaskEmoji, setNewTaskEmoji] = useState("⭐");
+  const [newTaskTab, setNewTaskTab] = useState("morning");
+  const [newTaskSteps, setNewTaskSteps] = useState(["","",""]);
+
+  const intervalRef = useRef(null);
+  const timerDoneRef = useRef(false);
+  const isPro = user?.isPro === true;
+
+  useEffect(()=>{
+    if(timerActive && timerSeconds>0){
+      intervalRef.current=setInterval(()=>setTimerSeconds(s=>s-1),1000);
+    } else if(timerActive && timerSeconds===0 && !timerDoneRef.current){
+      timerDoneRef.current=true;
+      setTimerActive(false); setTimerDone(true);
+      if(soundOn) playBeep("timerEnd");
+      setTimeout(()=>setTimerDone(false),4000);
+    }
+    return ()=>clearInterval(intervalRef.current);
+  },[timerActive,timerSeconds,soundOn]);
+
+  const allTasks = tab=>[...DEFAULT_TASKS[tab],...(customTasks[tab]||[])];
+  const openTask = task=>{ setActiveTask(task); setStepIndex(0); };
+  const nextStep = ()=>{
+    if(stepIndex<activeTask.steps.length-1){ setStepIndex(i=>i+1); if(soundOn) playBeep("step"); }
+    else {
+      setCompleted(prev=>({...prev,[activeTask.id]:true}));
+      setCelebrate(true); if(soundOn) playBeep("done");
+      setTimeout(()=>setCelebrate(false),2500); setActiveTask(null);
+    }
+  };
+  const startTimer=()=>{ timerDoneRef.current=false; setTimerSeconds(timerInput*60); setTimerActive(true); setTimerDone(false); };
+  const stopTimer=()=>{ setTimerActive(false); setTimerSeconds(timerInput*60); timerDoneRef.current=false; };
+  const formatTime=s=>`${Math.floor(s/60).toString().padStart(2,"0")}:${(s%60).toString().padStart(2,"0")}`;
+  const totalCompleted=Object.keys(completed).length;
+  const tabs=["morning","afternoon","evening"];
+  const tabEmojis={morning:"🌅",afternoon:"🌤️",evening:"🌙"};
+
+  const saveMood=()=>{
+    if(!todayMood) return;
+    const entry={mood:todayMood,note:moodNote,date:new Date().toLocaleDateString("en-GB",{day:"numeric",month:"short"}),time:new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})};
+    setMoodHistory(prev=>[entry,...prev].slice(0,14)); setMoodSaved(true); setTimeout(()=>setMoodSaved(false),2000);
+  };
+  const saveJournal=()=>{
+    if(!journalText.trim()) return;
+    const entry={id:Date.now(),title:journalTitle.trim()||"Journal Entry",text:journalText.trim(),date:new Date().toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}),time:new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})};
+    setJournalEntries(prev=>[entry,...prev]); setJournalTitle(""); setJournalText(""); if(soundOn) playBeep("done");
+  };
+  const addCustomTask=()=>{
+    if(!newTaskLabel.trim()) return;
+    const steps=newTaskSteps.filter(s=>s.trim()); if(!steps.length) return;
+    const id=`custom_${Date.now()}`;
+    setCustomTasks(prev=>({...prev,[newTaskTab]:[...prev[newTaskTab],{id,label:newTaskLabel.trim(),emoji:newTaskEmoji,steps}]}));
+    setNewTaskLabel(""); setNewTaskEmoji("⭐"); setNewTaskSteps(["","",""]); setShowAddTask(false);
+  };
+  const deleteCustomTask=(tab,id)=>{ setCustomTasks(prev=>({...prev,[tab]:prev[tab].filter(t=>t.id!==id)})); setCompleted(prev=>{const n={...prev};delete n[id];return n;}); };
+
+  const S={
+    card:{background:"rgba(255,255,255,0.05)",border:"1px solid rgba(255,255,255,0.1)",borderRadius:"20px",padding:"20px",marginBottom:"14px"},
+    input:{width:"100%",padding:"12px 14px",borderRadius:"12px",background:"rgba(255,255,255,0.08)",border:"1px solid rgba(255,255,255,0.15)",color:"#fff",fontSize:"0.95rem",fontFamily:"'Nunito',sans-serif",outline:"none",boxSizing:"border-box"},
+    btn:(bg,color="#fff")=>({padding:"12px 18px",borderRadius:"12px",border:"none",background:bg,color,fontWeight:"800",fontSize:"0.95rem",cursor:"pointer",fontFamily:"'Nunito',sans-serif"}),
+    sectionTitle:{margin:"0 0 14px",fontFamily:"'Righteous',cursive",fontSize:"1rem"},
+  };
+
+  const navItems=[
+    {id:"tasks",emoji:"✅",label:"Tasks"},
+    {id:"mood",emoji:"💭",label:"Mood"},
+    {id:"journal",emoji:"📓",label:"Journal"},
+    {id:"custom",emoji:"➕",label:"My Tasks"},
+  ];
+
+  const proNavIds=["mood","journal","custom"];
+
+  return (
+    <div style={{minHeight:"100vh",background:"linear-gradient(160deg,#0f0c29,#1a1a3e,#0f3460)",fontFamily:"'Nunito',sans-serif",color:"#f0f0f0",display:"flex",flexDirection:"column"}}>
+      <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Righteous&display=swap" rel="stylesheet" />
+      <style>{`
+        @keyframes pop{0%{transform:scale(0) rotate(-10deg)}60%{transform:scale(1.4) rotate(5deg)}100%{transform:scale(1) rotate(0)}}
+        @keyframes slideUp{from{transform:translateY(20px);opacity:0}to{transform:translateY(0);opacity:1}}
+        @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}
+        @keyframes shimmer{0%{background-position:-200% center}100%{background-position:200% center}}
+        textarea:focus,input:focus{border-color:rgba(125,211,252,0.5)!important}
+        ::-webkit-scrollbar{width:4px}::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.15);border-radius:4px}
+      `}</style>
+
+      {/* Modals */}
+      {authModal && <AuthModal mode={authModal} onClose={()=>setAuthModal(null)} onAuth={u=>{setUser(u);setAuthModal(null);}} />}
+      {upgradeModal && <UpgradeModal onClose={()=>setUpgradeModal(false)} onUpgrade={()=>{setUser(u=>({...u,isPro:true}));setUpgradeModal(false);}} />}
+
+      {/* Celebrate */}
+      {celebrate && (
+        <div style={{position:"fixed",inset:0,display:"flex",alignItems:"center",justifyContent:"center",zIndex:9999,pointerEvents:"none",flexDirection:"column",gap:"12px"}}>
+          <div style={{fontSize:"6rem",animation:"pop 0.5s ease"}}>🎉</div>
+          <div style={{fontSize:"1.4rem",fontWeight:"900",color:"#fbbf24",fontFamily:"'Righteous',cursive",animation:"slideUp 0.4s ease 0.2s both"}}>Task Complete!</div>
+        </div>
+      )}
+
+      {/* Timer done */}
+      {timerDone && (
+        <div style={{position:"fixed",top:"80px",left:"50%",transform:"translateX(-50%)",background:"linear-gradient(135deg,#f59e0b,#d97706)",borderRadius:"16px",padding:"14px 24px",zIndex:999,fontWeight:"800",fontSize:"1rem",boxShadow:"0 8px 30px rgba(245,158,11,0.5)",animation:"slideUp 0.3s ease",whiteSpace:"nowrap"}}>
+          ⏰ Timer Done — Great work!
+        </div>
+      )}
+
+      {/* Profile dropdown */}
+      {showProfile && user && (
+        <div style={{position:"fixed",top:"64px",right:"16px",background:"#1e293b",border:"1px solid rgba(255,255,255,0.15)",borderRadius:"16px",padding:"16px",zIndex:800,minWidth:"200px",boxShadow:"0 8px 30px rgba(0,0,0,0.4)"}}>
+          <div style={{fontWeight:"800",marginBottom:"2px"}}>{user.name}</div>
+          <div style={{fontSize:"0.78rem",color:"rgba(255,255,255,0.4)",marginBottom:"12px"}}>{user.email}</div>
+          {isPro
+            ? <div style={{background:"rgba(251,191,36,0.1)",border:"1px solid rgba(251,191,36,0.3)",borderRadius:"8px",padding:"6px 12px",fontSize:"0.8rem",color:"#fbbf24",fontWeight:"700",marginBottom:"10px"}}>✨ Pro Member</div>
+            : <button onClick={()=>{setShowProfile(false);setUpgradeModal(true);}} style={{...S.btn("linear-gradient(135deg,#f59e0b,#d97706)"),width:"100%",padding:"9px",fontSize:"0.85rem",marginBottom:"10px"}}>✨ Upgrade to Pro</button>
+          }
+          <button onClick={()=>{setUser(null);setShowProfile(false);setPage("tasks");}} style={{...S.btn("rgba(255,100,100,0.1)","#f87171"),width:"100%",padding:"8px",fontSize:"0.82rem",border:"1px solid rgba(255,100,100,0.2)"}}>Sign Out</button>
+        </div>
+      )}
+      {showProfile && <div style={{position:"fixed",inset:0,zIndex:799}} onClick={()=>setShowProfile(false)} />}
+
+      {/* ── Header ── */}
+      <div style={{background:"rgba(255,255,255,0.05)",backdropFilter:"blur(10px)",borderBottom:"1px solid rgba(255,255,255,0.1)",padding:"14px 18px",display:"flex",alignItems:"center",justifyContent:"space-between",flexShrink:0}}>
+        <div>
+          <h1 style={{margin:0,fontFamily:"'Righteous',cursive",fontSize:"1.4rem",color:"#7dd3fc"}}>FocusFlow 🧩</h1>
+          <p style={{margin:"1px 0 0",fontSize:"0.72rem",color:"rgba(255,255,255,0.35)"}}>Your daily ADHD companion</p>
+        </div>
+        <div style={{display:"flex",gap:"8px",alignItems:"center"}}>
+          <button onClick={()=>setSoundOn(s=>!s)} style={{background:"rgba(255,255,255,0.07)",border:"1px solid rgba(255,255,255,0.1)",borderRadius:"9px",padding:"5px 9px",cursor:"pointer",fontSize:"0.95rem",color:soundOn?"#fbbf24":"rgba(255,255,255,0.25)"}}>
+            {soundOn?"🔔":"🔕"}
+          </button>
+          {user ? (
+            <button onClick={()=>setShowProfile(v=>!v)} style={{display:"flex",alignItems:"center",gap:"7px",background:"rgba(255,255,255,0.07)",border:"1px solid rgba(255,255,255,0.1)",borderRadius:"12px",padding:"6px 12px",cursor:"pointer",fontFamily:"'Nunito',sans-serif"}}>
+              <div style={{width:"22px",height:"22px",borderRadius:"50%",background:"linear-gradient(135deg,#6366f1,#8b5cf6)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"0.7rem",fontWeight:"900",color:"#fff"}}>{user.name[0].toUpperCase()}</div>
+              {isPro && <span style={{fontSize:"0.7rem",color:"#fbbf24",fontWeight:"700"}}>PRO</span>}
+            </button>
+          ) : (
+            <div style={{display:"flex",gap:"6px"}}>
+              <button onClick={()=>setAuthModal("login")} style={{...S.btn("rgba(255,255,255,0.08)"),padding:"7px 13px",fontSize:"0.8rem"}}>Sign In</button>
+              <button onClick={()=>setAuthModal("signup")} style={{...S.btn("linear-gradient(135deg,#6366f1,#8b5cf6)"),padding:"7px 13px",fontSize:"0.8rem"}}>Sign Up</button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ── Page Content ── */}
+      <div style={{flex:1,overflowY:"auto",padding:"16px 16px 90px",maxWidth:"520px",margin:"0 auto",width:"100%"}}>
+
+        {/* ══ TASKS PAGE ══ */}
+        {page==="tasks" && (
+          <>
+            <div style={{background:"linear-gradient(135deg,rgba(99,102,241,0.25),rgba(168,85,247,0.25))",border:"1px solid rgba(168,85,247,0.35)",borderRadius:"16px",padding:"14px 18px",marginBottom:"16px",textAlign:"center",fontSize:"0.9rem",fontWeight:"600",color:"#e9d5ff"}}>
+              {affirmation}
+            </div>
+            <div style={{display:"flex",gap:"6px",marginBottom:"16px",background:"rgba(255,255,255,0.05)",borderRadius:"14px",padding:"4px"}}>
+              {tabs.map(tab=>(
+                <button key={tab} onClick={()=>setActiveTab(tab)} style={{flex:1,padding:"10px 4px",borderRadius:"10px",border:"none",background:activeTab===tab?"linear-gradient(135deg,#6366f1,#8b5cf6)":"transparent",color:activeTab===tab?"#fff":"rgba(255,255,255,0.4)",fontWeight:"700",fontSize:"0.8rem",cursor:"pointer",fontFamily:"'Nunito',sans-serif",transition:"all 0.2s"}}>
+                  {tabEmojis[tab]} {tab.charAt(0).toUpperCase()+tab.slice(1)}
+                </button>
+              ))}
+            </div>
+            {allTasks(activeTab).length>0 && allTasks(activeTab).every(t=>completed[t.id]) && (
+              <div style={{background:"rgba(34,197,94,0.12)",border:"1px solid rgba(34,197,94,0.35)",borderRadius:"14px",padding:"12px",marginBottom:"12px",textAlign:"center",color:"#86efac",fontWeight:"700",fontSize:"0.9rem"}}>
+                🏆 All {activeTab} tasks complete! Amazing!
+              </div>
+            )}
+            <div style={{display:"flex",flexDirection:"column",gap:"8px",marginBottom:"16px"}}>
+              {allTasks(activeTab).map(task=>{
+                const done=completed[task.id];
+                const isCustom=task.id.startsWith("custom_");
+                return (
+                  <div key={task.id} style={{display:"flex",alignItems:"center",borderRadius:"16px",overflow:"hidden",background:done?"rgba(34,197,94,0.1)":"rgba(255,255,255,0.06)",borderLeft:done?"3px solid #22c55e":"3px solid rgba(99,102,241,0.6)"}}>
+                    <button onClick={()=>!done&&openTask(task)} disabled={done} style={{flex:1,display:"flex",alignItems:"center",gap:"12px",padding:"14px 16px",border:"none",background:"transparent",cursor:done?"default":"pointer",textAlign:"left",fontFamily:"'Nunito',sans-serif"}}>
+                      <span style={{fontSize:"1.6rem"}}>{done?"✅":task.emoji}</span>
+                      <div style={{flex:1}}>
+                        <div style={{fontWeight:"800",fontSize:"0.95rem",color:done?"#86efac":"#f0f0f0",textDecoration:done?"line-through":"none"}}>{task.label}</div>
+                        <div style={{fontSize:"0.75rem",color:"rgba(255,255,255,0.35)",marginTop:"1px"}}>{task.steps.length} steps{isCustom?" · custom":""}</div>
+                      </div>
+                      {!done && <span style={{background:"rgba(99,102,241,0.25)",borderRadius:"8px",padding:"3px 9px",fontSize:"0.78rem",color:"#a5b4fc",fontWeight:"700"}}>Start →</span>}
+                    </button>
+                    {isCustom && <button onClick={()=>deleteCustomTask(activeTab,task.id)} style={{padding:"0 14px",background:"transparent",border:"none",cursor:"pointer",fontSize:"1rem",color:"rgba(255,100,100,0.5)"}}>✕</button>}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Timer */}
+            <div style={S.card}>
+              <h3 style={{...S.sectionTitle,color:"#fbbf24"}}>⏱️ Focus Timer</h3>
+              <div style={{fontSize:"2.8rem",textAlign:"center",fontFamily:"'Righteous',cursive",color:timerActive?"#fbbf24":"rgba(255,255,255,0.4)",marginBottom:"12px",animation:timerActive&&timerSeconds<=10?"pulse 1s infinite":"none"}}>
+                {formatTime(timerSeconds)}
+              </div>
+              <div style={{display:"flex",gap:"8px",alignItems:"center",marginBottom:"10px"}}>
+                <input type="number" min="1" max="120" value={timerInput} onChange={e=>setTimerInput(Number(e.target.value))} style={{...S.input,textAlign:"center"}} />
+                <span style={{color:"rgba(255,255,255,0.4)",fontSize:"0.85rem",whiteSpace:"nowrap"}}>min</span>
+              </div>
+              <div style={{display:"flex",gap:"8px"}}>
+                <button onClick={startTimer} style={{...S.btn("linear-gradient(135deg,#f59e0b,#d97706)"),flex:2}}>{timerActive?"↺ Restart":"▶ Start"}</button>
+                <button onClick={stopTimer} style={{...S.btn("rgba(255,255,255,0.08)"),flex:1}}>■ Stop</button>
+              </div>
+            </div>
+
+            {/* Pro upsell banner (only if not pro) */}
+            {!isPro && (
+              <button onClick={()=>user?setUpgradeModal(true):setAuthModal("signup")} style={{width:"100%",background:"linear-gradient(135deg,rgba(245,158,11,0.15),rgba(217,119,6,0.15))",border:"1px solid rgba(251,191,36,0.3)",borderRadius:"16px",padding:"14px 18px",cursor:"pointer",display:"flex",alignItems:"center",gap:"12px",marginBottom:"14px",fontFamily:"'Nunito',sans-serif",textAlign:"left"}}>
+                <span style={{fontSize:"1.5rem"}}>✨</span>
+                <div style={{flex:1}}>
+                  <div style={{fontWeight:"800",color:"#fbbf24",fontSize:"0.9rem"}}>Unlock FocusFlow Pro</div>
+                  <div style={{fontSize:"0.75rem",color:"rgba(255,255,255,0.4)"}}>Journal · Mood tracking · Custom tasks — £3.99/mo</div>
+                </div>
+                <span style={{color:"#fbbf24",fontSize:"0.8rem",fontWeight:"700"}}>→</span>
+              </button>
+            )}
+
+            <div style={{...S.card,padding:"14px 18px"}}>
+              <h3 style={{...S.sectionTitle,color:"rgba(255,255,255,0.4)",fontSize:"0.85rem"}}>💡 QUICK TIPS</h3>
+              <ul style={{margin:0,padding:"0 0 0 16px",color:"rgba(255,255,255,0.5)",fontSize:"0.82rem",lineHeight:"1.9"}}>
+                <li>Tap a task to get step-by-step guidance</li>
+                <li>Use the timer for short focused bursts</li>
+                <li>Do ONE thing at a time — that's enough!</li>
+                <li>Pro users can add custom tasks & track mood</li>
+              </ul>
+            </div>
+          </>
+        )}
+
+        {/* ══ MOOD PAGE ══ */}
+        {page==="mood" && (
+          <>
+            {!user ? (
+              <div style={{textAlign:"center",padding:"50px 20px"}}>
+                <div style={{fontSize:"3rem",marginBottom:"12px"}}>💭</div>
+                <h2 style={{fontFamily:"'Righteous',cursive",color:"#7dd3fc",margin:"0 0 8px"}}>Mood Check-In</h2>
+                <p style={{color:"rgba(255,255,255,0.4)",fontSize:"0.88rem",marginBottom:"20px"}}>Sign in to track your mood and spot patterns over time.</p>
+                <button onClick={()=>setAuthModal("signup")} style={{...S.btn("linear-gradient(135deg,#6366f1,#8b5cf6)"),marginBottom:"8px",display:"block",width:"100%",maxWidth:"240px",margin:"0 auto 10px"}}>Create Free Account</button>
+                <button onClick={()=>setAuthModal("login")} style={{...S.btn("rgba(255,255,255,0.08)"),display:"block",width:"100%",maxWidth:"240px",margin:"0 auto",fontSize:"0.85rem"}}>Sign In</button>
+              </div>
+            ) : !isPro ? (
+              <ProLock onUpgrade={()=>setUpgradeModal(true)} />
+            ) : (
+              <>
+                <h2 style={{fontFamily:"'Righteous',cursive",color:"#7dd3fc",marginTop:0,marginBottom:"4px"}}>Mood Check-In 💭</h2>
+                <p style={{color:"rgba(255,255,255,0.4)",fontSize:"0.85rem",marginBottom:"20px"}}>How are you feeling right now? No judgment here.</p>
+                <div style={S.card}>
+                  <h3 style={{...S.sectionTitle,color:"#e9d5ff"}}>Pick your mood</h3>
+                  <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:"8px",marginBottom:"16px"}}>
+                    {MOODS.map(m=>(
+                      <button key={m.label} onClick={()=>setTodayMood(m)} style={{padding:"12px 6px",borderRadius:"14px",border:todayMood?.label===m.label?`2px solid ${m.color}`:"2px solid transparent",background:todayMood?.label===m.label?m.bg:"rgba(255,255,255,0.05)",cursor:"pointer",fontFamily:"'Nunito',sans-serif",transition:"all 0.2s",textAlign:"center"}}>
+                        <div style={{fontSize:"1.8rem",marginBottom:"4px"}}>{m.emoji}</div>
+                        <div style={{fontSize:"0.75rem",fontWeight:"700",color:todayMood?.label===m.label?m.color:"rgba(255,255,255,0.5)"}}>{m.label}</div>
+                      </button>
+                    ))}
+                  </div>
+                  <textarea rows={3} placeholder="Any notes? (optional)" value={moodNote} onChange={e=>setMoodNote(e.target.value)} style={{...S.input,resize:"none",display:"block",marginBottom:"10px"}} />
+                  <button onClick={saveMood} disabled={!todayMood} style={{...S.btn(todayMood?"linear-gradient(135deg,#8b5cf6,#6366f1)":"rgba(255,255,255,0.05)",todayMood?"#fff":"rgba(255,255,255,0.3)"),width:"100%",opacity:todayMood?1:0.6}}>
+                    {moodSaved?"✅ Saved!":"Save Mood"}
+                  </button>
+                </div>
+                {moodHistory.length>0 && (
+                  <div style={S.card}>
+                    <h3 style={{...S.sectionTitle,color:"#fbbf24"}}>Recent Moods</h3>
+                    <div style={{display:"flex",flexDirection:"column",gap:"8px"}}>
+                      {moodHistory.map((entry,i)=>{
+                        const mood=MOODS.find(m=>m.label===entry.mood.label)||entry.mood;
+                        return (
+                          <div key={i} style={{display:"flex",alignItems:"flex-start",gap:"10px",padding:"10px 12px",borderRadius:"12px",background:mood.bg,border:`1px solid ${mood.color}33`}}>
+                            <span style={{fontSize:"1.5rem"}}>{mood.emoji}</span>
+                            <div style={{flex:1}}>
+                              <div style={{fontSize:"0.85rem",fontWeight:"700",color:mood.color}}>{entry.mood.label} <span style={{color:"rgba(255,255,255,0.3)",fontWeight:"400"}}>· {entry.date} {entry.time}</span></div>
+                              {entry.note && <div style={{fontSize:"0.8rem",color:"rgba(255,255,255,0.5)",marginTop:"3px"}}>{entry.note}</div>}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        )}
+
+        {/* ══ JOURNAL PAGE ══ */}
+        {page==="journal" && (
+          <>
+            {!user ? (
+              <div style={{textAlign:"center",padding:"50px 20px"}}>
+                <div style={{fontSize:"3rem",marginBottom:"12px"}}>📓</div>
+                <h2 style={{fontFamily:"'Righteous',cursive",color:"#7dd3fc",margin:"0 0 8px"}}>Daily Journal</h2>
+                <p style={{color:"rgba(255,255,255,0.4)",fontSize:"0.88rem",marginBottom:"20px"}}>Sign in to keep a private journal of your days.</p>
+                <button onClick={()=>setAuthModal("signup")} style={{...S.btn("linear-gradient(135deg,#6366f1,#8b5cf6)"),display:"block",width:"100%",maxWidth:"240px",margin:"0 auto 10px"}}>Create Free Account</button>
+                <button onClick={()=>setAuthModal("login")} style={{...S.btn("rgba(255,255,255,0.08)"),display:"block",width:"100%",maxWidth:"240px",margin:"0 auto",fontSize:"0.85rem"}}>Sign In</button>
+              </div>
+            ) : !isPro ? (
+              <ProLock onUpgrade={()=>setUpgradeModal(true)} />
+            ) : (
+              <>
+                <h2 style={{fontFamily:"'Righteous',cursive",color:"#7dd3fc",marginTop:0,marginBottom:"4px"}}>Journal 📓</h2>
+                <p style={{color:"rgba(255,255,255,0.4)",fontSize:"0.85rem",marginBottom:"20px"}}>Write freely. This is your safe space to think.</p>
+                <div style={S.card}>
+                  <h3 style={{...S.sectionTitle,color:"#86efac"}}>New Entry</h3>
+                  <input type="text" placeholder="Title (optional)" value={journalTitle} onChange={e=>setJournalTitle(e.target.value)} style={{...S.input,marginBottom:"10px"}} />
+                  <textarea rows={6} placeholder="What's on your mind today?" value={journalText} onChange={e=>setJournalText(e.target.value)} style={{...S.input,resize:"none",display:"block",marginBottom:"10px"}} />
+                  <button onClick={saveJournal} disabled={!journalText.trim()} style={{...S.btn("linear-gradient(135deg,#22c55e,#16a34a)"),width:"100%",opacity:journalText.trim()?1:0.5}}>💾 Save Entry</button>
+                </div>
+                {journalEntries.length>0 && journalEntries.map(entry=>(
+                  <div key={entry.id} style={{...S.card,borderLeft:"3px solid rgba(34,197,94,0.5)"}}>
+                    <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:"8px"}}>
+                      <div style={{fontWeight:"800",fontSize:"0.95rem",color:"#86efac"}}>{entry.title}</div>
+                      <div style={{fontSize:"0.72rem",color:"rgba(255,255,255,0.3)",textAlign:"right",flexShrink:0,marginLeft:"8px"}}>{entry.date}<br/>{entry.time}</div>
+                    </div>
+                    <p style={{margin:0,fontSize:"0.85rem",color:"rgba(255,255,255,0.6)",lineHeight:1.6,whiteSpace:"pre-wrap"}}>{entry.text}</p>
+                    <button onClick={()=>setJournalEntries(prev=>prev.filter(e=>e.id!==entry.id))} style={{marginTop:"10px",background:"transparent",border:"1px solid rgba(255,100,100,0.25)",borderRadius:"8px",padding:"4px 12px",color:"rgba(255,100,100,0.5)",fontSize:"0.75rem",cursor:"pointer",fontFamily:"'Nunito',sans-serif"}}>Delete</button>
+                  </div>
+                ))}
+                {!journalEntries.length && <div style={{textAlign:"center",color:"rgba(255,255,255,0.25)",fontSize:"0.85rem",marginTop:"30px"}}><div style={{fontSize:"3rem",marginBottom:"10px"}}>📝</div>No entries yet</div>}
+              </>
+            )}
+          </>
+        )}
+
+        {/* ══ CUSTOM TASKS PAGE ══ */}
+        {page==="custom" && (
+          <>
+            {!user ? (
+              <div style={{textAlign:"center",padding:"50px 20px"}}>
+                <div style={{fontSize:"3rem",marginBottom:"12px"}}>➕</div>
+                <h2 style={{fontFamily:"'Righteous',cursive",color:"#7dd3fc",margin:"0 0 8px"}}>Custom Tasks</h2>
+                <p style={{color:"rgba(255,255,255,0.4)",fontSize:"0.88rem",marginBottom:"20px"}}>Sign in to build your own personalised task routines.</p>
+                <button onClick={()=>setAuthModal("signup")} style={{...S.btn("linear-gradient(135deg,#6366f1,#8b5cf6)"),display:"block",width:"100%",maxWidth:"240px",margin:"0 auto 10px"}}>Create Free Account</button>
+                <button onClick={()=>setAuthModal("login")} style={{...S.btn("rgba(255,255,255,0.08)"),display:"block",width:"100%",maxWidth:"240px",margin:"0 auto",fontSize:"0.85rem"}}>Sign In</button>
+              </div>
+            ) : !isPro ? (
+              <ProLock onUpgrade={()=>setUpgradeModal(true)} />
+            ) : (
+              <>
+                <h2 style={{fontFamily:"'Righteous',cursive",color:"#7dd3fc",marginTop:0,marginBottom:"4px"}}>My Tasks ➕</h2>
+                <p style={{color:"rgba(255,255,255,0.4)",fontSize:"0.85rem",marginBottom:"20px"}}>Add your own daily tasks with step-by-step instructions.</p>
+                {!showAddTask ? (
+                  <button onClick={()=>setShowAddTask(true)} style={{...S.btn("linear-gradient(135deg,#6366f1,#8b5cf6)"),width:"100%",marginBottom:"20px",padding:"14px"}}>＋ Add New Task</button>
+                ) : (
+                  <div style={{...S.card,border:"1px solid rgba(99,102,241,0.4)"}}>
+                    <h3 style={{...S.sectionTitle,color:"#a5b4fc"}}>New Task</h3>
+                    <div style={{display:"flex",gap:"6px",marginBottom:"12px"}}>
+                      {tabs.map(tab=>(
+                        <button key={tab} onClick={()=>setNewTaskTab(tab)} style={{flex:1,padding:"8px 4px",borderRadius:"10px",border:"none",background:newTaskTab===tab?"rgba(99,102,241,0.4)":"rgba(255,255,255,0.05)",color:newTaskTab===tab?"#a5b4fc":"rgba(255,255,255,0.4)",fontWeight:"700",fontSize:"0.78rem",cursor:"pointer",fontFamily:"'Nunito',sans-serif"}}>
+                          {tabEmojis[tab]} {tab.charAt(0).toUpperCase()+tab.slice(1)}
+                        </button>
+                      ))}
+                    </div>
+                    <div style={{marginBottom:"12px"}}>
+                      <div style={{fontSize:"0.78rem",color:"rgba(255,255,255,0.4)",marginBottom:"6px",fontWeight:"700"}}>PICK AN EMOJI</div>
+                      <div style={{display:"flex",flexWrap:"wrap",gap:"6px"}}>
+                        {EMOJI_OPTIONS.map(e=>(
+                          <button key={e} onClick={()=>setNewTaskEmoji(e)} style={{width:"36px",height:"36px",borderRadius:"8px",border:newTaskEmoji===e?"2px solid #a5b4fc":"2px solid transparent",background:newTaskEmoji===e?"rgba(99,102,241,0.3)":"rgba(255,255,255,0.05)",cursor:"pointer",fontSize:"1.1rem"}}>{e}</button>
+                        ))}
+                      </div>
+                    </div>
+                    <input type="text" placeholder="Task name" value={newTaskLabel} onChange={e=>setNewTaskLabel(e.target.value)} style={{...S.input,marginBottom:"12px"}} />
+                    <div style={{fontSize:"0.78rem",color:"rgba(255,255,255,0.4)",marginBottom:"6px",fontWeight:"700"}}>STEPS (at least 1)</div>
+                    {newTaskSteps.map((step,i)=>(
+                      <input key={i} type="text" placeholder={`Step ${i+1}`} value={step} onChange={e=>{const s=[...newTaskSteps];s[i]=e.target.value;setNewTaskSteps(s);}} style={{...S.input,marginBottom:"8px"}} />
+                    ))}
+                    <button onClick={()=>setNewTaskSteps(s=>[...s,""])} style={{...S.btn("rgba(255,255,255,0.07)","rgba(255,255,255,0.5)"),fontSize:"0.8rem",padding:"8px 14px",marginBottom:"14px"}}>+ Add Step</button>
+                    <div style={{display:"flex",gap:"8px"}}>
+                      <button onClick={addCustomTask} disabled={!newTaskLabel.trim()||!newTaskSteps.some(s=>s.trim())} style={{...S.btn("linear-gradient(135deg,#6366f1,#8b5cf6)"),flex:2}}>Save Task</button>
+                      <button onClick={()=>setShowAddTask(false)} style={{...S.btn("rgba(255,255,255,0.07)","rgba(255,255,255,0.5)"),flex:1}}>Cancel</button>
+                    </div>
+                  </div>
+                )}
+                {tabs.map(tab=>{
+                  const list=customTasks[tab]; if(!list.length) return null;
+                  return (
+                    <div key={tab} style={{marginBottom:"20px"}}>
+                      <h3 style={{fontFamily:"'Righteous',cursive",color:"rgba(255,255,255,0.4)",fontSize:"0.85rem",marginBottom:"8px"}}>{tabEmojis[tab]} {tab.toUpperCase()}</h3>
+                      {list.map(task=>(
+                        <div key={task.id} style={{...S.card,display:"flex",alignItems:"center",gap:"12px",padding:"12px 16px",marginBottom:"8px"}}>
+                          <span style={{fontSize:"1.6rem"}}>{task.emoji}</span>
+                          <div style={{flex:1}}>
+                            <div style={{fontWeight:"800",fontSize:"0.9rem"}}>{task.label}</div>
+                            <div style={{fontSize:"0.75rem",color:"rgba(255,255,255,0.35)"}}>{task.steps.length} steps</div>
+                          </div>
+                          <button onClick={()=>deleteCustomTask(tab,task.id)} style={{background:"rgba(255,100,100,0.1)",border:"1px solid rgba(255,100,100,0.25)",borderRadius:"8px",padding:"5px 10px",color:"#f87171",fontSize:"0.8rem",cursor:"pointer",fontFamily:"'Nunito',sans-serif"}}>Delete</button>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
+                {tabs.every(t=>!customTasks[t].length)&&!showAddTask&&(
+                  <div style={{textAlign:"center",color:"rgba(255,255,255,0.25)",fontSize:"0.85rem",marginTop:"20px"}}><div style={{fontSize:"3rem",marginBottom:"10px"}}>🗂️</div>No custom tasks yet. Add one above!</div>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* ── Step Modal ── */}
+      {activeTask && (
+        <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.8)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:500,padding:"20px"}}>
+          <div style={{background:"linear-gradient(135deg,#1e293b,#0f172a)",border:"1px solid rgba(125,211,252,0.3)",borderRadius:"24px",padding:"28px 22px",width:"100%",maxWidth:"400px",boxShadow:"0 0 60px rgba(125,211,252,0.15)",animation:"slideUp 0.3s ease"}}>
+            <div style={{textAlign:"center",marginBottom:"22px"}}>
+              <div style={{fontSize:"3rem",marginBottom:"6px"}}>{activeTask.emoji}</div>
+              <h2 style={{margin:0,fontFamily:"'Righteous',cursive",color:"#7dd3fc",fontSize:"1.3rem"}}>{activeTask.label}</h2>
+              <div style={{display:"flex",justifyContent:"center",gap:"5px",marginTop:"12px"}}>
+                {activeTask.steps.map((_,i)=>(
+                  <div key={i} style={{width:i===stepIndex?"22px":"7px",height:"7px",borderRadius:"4px",background:i<=stepIndex?"#7dd3fc":"rgba(255,255,255,0.15)",transition:"all 0.3s"}} />
+                ))}
+              </div>
+              <div style={{fontSize:"0.75rem",color:"rgba(255,255,255,0.3)",marginTop:"6px"}}>Step {stepIndex+1} of {activeTask.steps.length}</div>
+            </div>
+            <div style={{background:"rgba(125,211,252,0.07)",border:"1px solid rgba(125,211,252,0.2)",borderRadius:"16px",padding:"22px",textAlign:"center",marginBottom:"22px",minHeight:"72px",display:"flex",alignItems:"center",justifyContent:"center"}}>
+              <p style={{margin:0,fontSize:"1.1rem",fontWeight:"700",lineHeight:1.5}}>
+                <span style={{color:"#7dd3fc",fontFamily:"'Righteous',cursive",marginRight:"6px"}}>Step {stepIndex+1}:</span>
+                {activeTask.steps[stepIndex]}
+              </p>
+            </div>
+            <div style={{display:"flex",gap:"8px"}}>
+              <button onClick={()=>setStepIndex(i=>i-1)} disabled={stepIndex===0} style={{...S.btn(stepIndex===0?"rgba(255,255,255,0.04)":"rgba(255,255,255,0.1)"),flex:1,opacity:stepIndex===0?0.4:1}}>← Back</button>
+              <button onClick={nextStep} style={{...S.btn(stepIndex===activeTask.steps.length-1?"linear-gradient(135deg,#22c55e,#16a34a)":"linear-gradient(135deg,#6366f1,#8b5cf6)"),flex:2}}>
+                {stepIndex===activeTask.steps.length-1?"✅ Done!":"Next →"}
+              </button>
+            </div>
+            <button onClick={()=>setActiveTask(null)} style={{width:"100%",marginTop:"10px",padding:"9px",background:"transparent",border:"1px solid rgba(255,255,255,0.08)",borderRadius:"10px",color:"rgba(255,255,255,0.3)",fontSize:"0.82rem",cursor:"pointer",fontFamily:"'Nunito',sans-serif"}}>Close</button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Bottom Nav ── */}
+      <div style={{position:"fixed",bottom:0,left:0,right:0,background:"rgba(15,15,40,0.97)",backdropFilter:"blur(16px)",borderTop:"1px solid rgba(255,255,255,0.1)",display:"flex",justifyContent:"space-around",padding:"10px 0 14px",zIndex:200}}>
+        {navItems.map(item=>{
+          const locked = proNavIds.includes(item.id) && (!user || !isPro);
+          return (
+            <button key={item.id} onClick={()=>setPage(item.id)} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:"3px",background:"transparent",border:"none",cursor:"pointer",padding:"4px 16px",borderRadius:"12px",position:"relative"}}>
+              <span style={{fontSize:"1.35rem",filter:page===item.id?"none":"grayscale(60%) opacity(0.5)"}}>{item.emoji}</span>
+              <span style={{fontSize:"0.62rem",fontWeight:"700",fontFamily:"'Nunito',sans-serif",color:page===item.id?"#7dd3fc":"rgba(255,255,255,0.3)",letterSpacing:"0.04em"}}>{item.label.toUpperCase()}</span>
+              {locked && <span style={{position:"absolute",top:"0px",right:"10px",fontSize:"0.55rem",background:"rgba(251,191,36,0.25)",color:"#fbbf24",borderRadius:"4px",padding:"1px 4px",fontWeight:"700",fontFamily:"'Nunito',sans-serif"}}>PRO</span>}
+              {page===item.id && <div style={{width:"20px",height:"3px",borderRadius:"2px",background:"#7dd3fc",marginTop:"1px"}} />}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
